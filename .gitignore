@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+
+# Node / Frontend
+node_modules/
+
+# Lokale Secrets (z. B. MinIO-Zugangsdaten)
+.env
+
+# IntelliJ: persoenliche Einstellungen
+.idea/
+
+# Heruntergeladene Testdaten
+data/
