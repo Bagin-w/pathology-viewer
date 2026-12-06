@@ -1,0 +1,6 @@
+fastapi
+uvicorn[standard]
+wsidicom
+s3fs
+pillow
+python-dotenv
