@@ -1,0 +1,57 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex; /* Sidebar links, Viewer rechts */
+  font-family: system-ui, sans-serif;
+  color: #222;
+}
+
+#sidebar {
+  width: 240px;
+  padding: 16px;
+  border-right: 1px solid #ddd;
+  background: #f7f7f8;
+  overflow-y: auto;
+}
+
+#sidebar h1 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+
+#slide-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#slide-list li {
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  word-break: break-all;
+}
+
+#slide-list li:hover {
+  background: #e8e8ec;
+}
+
+#slide-list li.active {
+  background: #dfe7ff;
+  font-weight: 600;
+}
+
+#slide-info {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #666;
+}
+
+#viewer {
+  flex: 1; /* nimmt den restlichen Platz ein */
+  background: #fff;
+}
