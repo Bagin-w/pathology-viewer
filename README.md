@@ -43,7 +43,16 @@ Interaktive Doku bei laufendem Backend: http://localhost:8000/docs
 
 Voraussetzungen: Docker, Python ≥ 3.11, Node.js ≥ 20.
 
+Schnellster Startweg, über Docker Skript
 ```bash
+# Führt unten aufgeführte Schritte durch.
+cp .env.example .env
+docker compose up --build    # → http://localhost:8080
+```
+
+
+Start ohne automatisches Docker Skript:
+```bash 
 # 1. Zugangsdaten anlegen (Werte nach Belieben ändern)
 cp .env.example .env
 
@@ -155,4 +164,3 @@ Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse 
 - Maßstabsbalken und Flächenmessung (µm² aus `mpp`)
 - Etikett- und Übersichtsbild des Objektträgers anzeigen
 - Browser-Tests fürs Frontend (Playwright) 
-- komplette Anwendung per `docker compose up`

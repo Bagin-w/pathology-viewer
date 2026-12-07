@@ -1,9 +1,13 @@
+# Startet die komplette Anwendung:  docker compose up --build
+#   Viewer:        http://localhost:8080
+#   API-Doku:      http://localhost:8000/docs
+#   S3-Konsole:    http://localhost:9001
 services:
   s3:
     # RustFS: S3-kompatibler Objektspeicher (Ersatz für MinIO)
     image: rustfs/rustfs:1.0.7
     ports:
-      - "9000:9000"   # S3-API, hierüber spricht später das Backend
+      - "9000:9000"   # S3-API, hierüber spricht das Backend
       - "9001:9001"   # Web-Konsole im Browser
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY}
@@ -13,6 +17,44 @@ services:
       RUSTFS_CONSOLE_ADDRESS: ":9001"
     volumes:
       - s3-data:/data   # Daten überleben einen Neustart
+    healthcheck:
+      # Andere Container warten, bis S3 wirklich antwortet, nicht nur bis der Container läuft
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  testdata:
+    # Lädt einmalig die Test-Slides nach S3 und beendet sich dann
+    build: ./scripts
+    environment:
+      S3_ENDPOINT: http://s3:9000   # im Docker-Netz heißt der Speicher "s3", nicht localhost
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes:
+      - ./data:/work/data   # Downloads bleiben auf dem Rechner, kein zweiter Download
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    environment:
+      S3_ENDPOINT: http://s3:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    ports:
+      - "8000:8000"
+    depends_on:
+      s3:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
 
 volumes:
   s3-data:
