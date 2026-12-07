@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@annotorious/openseadragon": "^3.10.0",
     "openseadragon": "^6.1.1"
   },
   "devDependencies": {

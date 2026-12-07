@@ -55,3 +55,66 @@ body {
   flex: 1; /* nimmt den restlichen Platz ein */
   background: #fff;
 }
+
+/* --- Annotationen --- */
+
+#sidebar h2 {
+  font-size: 15px;
+  margin: 24px 0 8px;
+}
+
+#tools {
+  display: flex;
+  gap: 4px;
+}
+
+#tools button {
+  flex: 1;
+  padding: 6px 0;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+#tools button.active {
+  background: #dfe7ff;
+  border-color: #8aa4f0;
+  font-weight: 600;
+}
+
+#annotation-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+#annotation-list li {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+#annotation-list li.selected {
+  background: #dfe7ff;
+}
+
+#annotation-list input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+#annotation-list button {
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+#status {
+  font-size: 13px;
+  color: #b00020;
+}
