@@ -33,6 +33,13 @@ def list_slides() -> list[str]:
     return sorted(e["name"].split("/")[-1] for e in entries if e["type"] == "directory")
 
 
+def slide_exists(slide_id: str) -> bool:
+    try:
+        return bool(fs.ls(f"{config.S3_BUCKET}/{slide_id}", refresh=True))
+    except FileNotFoundError:
+        return False
+
+
 @lru_cache(maxsize=8)
 def open_slide(slide_id: str) -> "DeepZoomSlide":
     # Öffnet einen Slide einmal und hält ihn im Speicher (max. 8 Slides).

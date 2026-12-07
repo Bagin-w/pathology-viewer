@@ -4,3 +4,4 @@ wsidicom
 s3fs
 pillow
 python-dotenv
+python-multipart

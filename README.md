@@ -14,12 +14,14 @@ Die Anwendung besteht aus drei Teilen, die nacheinander angesprochen werden:
 1. **Frontend** (TypeScript, Vite, OpenSeadragon, Annotorious, Port 5173)
   - zeigt die Slide-Liste und den Viewer mit Zoom, Pan und Übersichtskarte
   - zeichnet Annotationen und schickt Änderungen ans Backend
+  - lädt neue Slides (ZIP oder .dcm-Dateien) mit Fortschrittsanzeige hoch
   - alle Anfragen gehen an `/api/...`, der Vite-Dev-Server leitet sie an das Backend weiter
 2. **Backend** (Python, FastAPI, wsidicom, s3fs, Pillow, Port 8000)
   - listet die Slides und liefert deren Metadaten
   - rechnet die DICOM-Bildpyramide in Deep-Zoom-Kacheln (JPEG, 256 × 256 px) um
   - liest dafür per HTTP Range Requests nur die benötigten Bytes aus S3
   - speichert und lädt Annotationen
+  - nimmt neue Slides entgegen, prüft sie und legt sie in S3 ab
 3. **S3-Speicher** (RustFS in Docker, API auf Port 9000, Web-Konsole auf Port 9001)
   - Bucket `slides`, darin ein Ordner pro Slide:
     - `<slide>/*.dcm`: die DICOM-Dateien, eine pro Bildstufe
@@ -30,6 +32,7 @@ Die Anwendung besteht aus drei Teilen, die nacheinander angesprochen werden:
 | Methode | Pfad | Beschreibung |
 |---|---|---|
 | GET | `/slides` | Liste der Slides (= Ordner im Bucket) |
+| POST | `/slides` | Neuen Slide hochladen (Formular: `name` + ZIP oder .dcm-Dateien) |
 | GET | `/slides/{id}/info` | Breite, Höhe, Kachelgröße, Anzahl Stufen, µm/Pixel |
 | GET | `/slides/{id}/tiles/{level}/{x}_{y}.jpeg` | Eine Deep-Zoom-Kachel (256 × 256 px) |
 | GET | `/slides/{id}/annotations` | Alle Annotationen eines Slides |
@@ -49,6 +52,8 @@ Schnellster Startweg, über Docker Skript
 cp .env.example .env
 docker compose up --build    # → http://localhost:8080
 ```
+Mit Docker laufen: Viewer auf http://localhost:8080, API-Doku auf http://localhost:8000/docs,
+S3-Konsole auf http://localhost:9001.
 
 
 Start ohne automatisches Docker Skript:
@@ -57,7 +62,7 @@ Start ohne automatisches Docker Skript:
 cp .env.example .env
 
 # 2. S3-Speicher starten  (Web-Konsole: http://localhost:9001)
-docker compose up -d
+docker compose up -d s3           # nur S3, Backend und Frontend laufen hier lokal
 
 # 3. Python-Umgebung und Testdaten
 python -m venv .venv
@@ -86,24 +91,47 @@ Bedienung:
 - **Polygon**: Punkte anklicken, zum Schließen erneut auf den ersten Punkt.
 - **Bewegen**: Annotation anklicken, um sie zu verschieben oder zu ändern.
 - [Beschriftung in der Seitenleiste eintippen und mit Enter bestätigen.]
+- **Slide hinzufügen**: in der Seitenleiste ZIP-Archiv oder .dcm-Dateien wählen, Namen prüfen, „Hochladen“.
+
+### Weitere Slides hinzufügen
+
+- **Im Viewer:** über „Slide hinzufügen“ (siehe oben). Das Backend prüft die Dateien und
+  öffnet den Slide anschließend direkt.
+- **Per Skript** mit Namen von der OpenSlide-Seite (ZIP-Name ohne `.zip`):
+  ```bash
+  python scripts/upload_testdata.py Hamamatsu-2 CMU-1-JP2K-33005-v2
+  # oder mit Docker:
+  docker compose run --rm testdata python scripts/upload_testdata.py Hamamatsu-2
+  ```
+- **Über die S3-Konsole** (http://localhost:9001): im Bucket `slides` einen Ordner anlegen
+  und die entpackten .dcm-Dateien hineinziehen.
+
+Unterstützt werden nur DICOM-WSI. Andere Formate (SVS, NDPI, MRXS …) müssten vorher z. B.
+mit `wsidicomizer` nach DICOM umgewandelt werden.
 
 ## Projektstruktur
 
 ```
-docker-compose.yml        S3-Speicher (RustFS)
+docker-compose.yml        Alle Dienste: S3 (RustFS), Testdaten, Backend, Frontend
 .env.example              Vorlage für Zugangsdaten (.env wird nicht committet)
 scripts/
   upload_testdata.py      Testdaten herunterladen und nach S3 hochladen
+  Dockerfile              Einmal-Container für den Testdaten-Upload
 backend/app/
   config.py               Einstellungen aus .env
   slides.py               S3-Zugriff, wsidicom, Umrechnung auf Deep-Zoom-Kacheln
   annotations.py          Annotationen als JSON in S3
+  ingest.py               Upload neuer Slides: prüfen, nach S3 streamen, aufräumen
   main.py                 HTTP-Endpunkte
+backend/tests/            pytest: Kachel-Berechnung, API, Upload
+backend/Dockerfile        Backend-Image (Python + uvicorn)
 frontend/src/
   api.ts                  Alle Aufrufe ans Backend, Typen
   viewer.ts               OpenSeadragon-Einrichtung, eigene Kachelquelle
   annotations.ts          Annotorious mit Backend verbinden
-  main.ts                 Seitenleiste, Werkzeuge, Ablauf
+  main.ts                 Seitenleiste, Werkzeuge, Upload-Formular, Ablauf
+frontend/nginx.conf       Auslieferung und /api-Weiterleitung im Container
+frontend/Dockerfile       Zweistufig: mit Node bauen, mit nginx ausliefern
 ```
 
 ## Entscheidungen
@@ -144,6 +172,26 @@ Viewer; ein Framework hätte hier mehr Konzepte als Nutzen gebracht.
 
 **Vite-Proxy für `/api`.** Frontend und Backend erscheinen dem Browser unter einer
 Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse Proxy (nginx).
+Im Docker-Aufbau macht genau das nginx (`frontend/nginx.conf`).
+
+**Upload mit Prüfung und Aufräumen.** Der Name wird auf sichere Zeichen beschränkt (kein
+`../`), bestehende Slides werden nicht überschrieben. Übernommen werden nur Dateien mit
+DICOM-Kennung (`DICM` an Byte 128), `DICOMDIR` wird übersprungen. Die Dateien werden in
+1-MB-Stücken nach S3 gestreamt. Zum Schluss öffnet wsidicom den Slide testweise; schlägt das
+fehl (z. B. nur ein Etikett-Bild), wird der Ordner wieder gelöscht. Im Frontend wird per
+`XMLHttpRequest` hochgeladen, weil `fetch` keinen Upload-Fortschritt melden kann.
+
+**Docker.** Das Frontend-Image wird zweistufig gebaut: Node erzeugt die statischen Dateien,
+ausgeliefert wird nur das Ergebnis mit nginx (kleines Image, kein Node im Betrieb). Im
+Backend-Image werden die Abhängigkeiten vor dem Code installiert, damit Docker diese
+Schicht bei Code-Änderungen wiederverwendet. Ein Healthcheck sorgt dafür, dass Backend und
+Testdaten-Upload erst starten, wenn S3 wirklich antwortet. Im Docker-Netz erreichen sich
+die Dienste über ihre Namen (`http://s3:9000`, `http://backend:8000`).
+
+**Tests ohne Infrastruktur.** Die Kachel-Berechnung wird mit einem nachgebauten Slide
+(Fake) getestet, der jeden Lesezugriff protokolliert; so lässt sich prüfen, aus welcher
+DICOM-Stufe gelesen wird. API und Upload laufen gegen einen S3-Testserver (moto) im
+Testprozess. Ergebnis: schnelle Tests ohne Docker, Netzwerk oder echte Daten.
 
 ## Bekannte Grenzen
 
@@ -151,9 +199,11 @@ Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse 
   `annotations.json`. Ein Lock schützt nur innerhalb eines Backend-Prozesses; bei mehreren
   Nutzern/Instanzen können Änderungen verloren gehen.
 - **Kachel-Cache:** Kacheln werden bei jeder Anfrage neu berechnet (nur der Browser cacht).
+- **Uploads laufen durchs Backend:** Bei Slides mit mehreren GB belastet das den Server.
 - **Button-Icons** von OpenSeadragon werden von einem CDN geladen; ohne Internet fehlen sie
   (Bedienung per Maus funktioniert trotzdem).
-- **`DICOMDIR`** wird vom Upload-Skript mit hochgeladen und vom Backend ignoriert.
+- **`DICOMDIR`** wird vom Upload-Skript mit hochgeladen und vom Backend ignoriert
+  (der Upload im Viewer überspringt die Datei).
 - Keine Authentifizierung; Tests nur fürs Backend (Frontend nicht automatisiert getestet)
 
 ## Ausblick
@@ -163,4 +213,6 @@ Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse 
 - Originalkacheln durchreichen, wo möglich; Kachel-Cache (z. B. Redis oder CDN)
 - Maßstabsbalken und Flächenmessung (µm² aus `mpp`)
 - Etikett- und Übersichtsbild des Objektträgers anzeigen
-- Browser-Tests fürs Frontend (Playwright) 
+- Browser-Tests fürs Frontend (Playwright)
+- Große Uploads direkt vom Browser nach S3 (Presigned URLs), das Backend prüft nur noch
+- Button-Icons lokal ausliefern statt vom CDN 

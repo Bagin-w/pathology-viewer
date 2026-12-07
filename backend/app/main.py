@@ -1,10 +1,10 @@
 """HTTP-Schnittstelle des Pathology Viewers."""
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, Response
+from fastapi import Body, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import annotations, slides
+from . import annotations, ingest, slides
 
 app = FastAPI(title="Pathology Viewer API")
 
@@ -22,6 +22,18 @@ app.add_middleware(
 @app.get("/slides")
 def get_slides() -> list[str]:
     return slides.list_slides()
+
+
+@app.post("/slides", status_code=201)
+def upload_slide(name: str = Form(...), files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    """Neuen Slide hochladen: ein ZIP-Archiv oder mehrere .dcm-Dateien."""
+    try:
+        count = ingest.add_slide(name, [(f.filename or "", f.file) for f in files])
+    except ingest.SlideExists:
+        raise HTTPException(409, f"Slide '{name}' existiert bereits")
+    except ingest.InvalidUpload as error:
+        raise HTTPException(400, str(error))
+    return {"id": name, "files": count}
 
 
 @app.get("/slides/{slide_id}/info")

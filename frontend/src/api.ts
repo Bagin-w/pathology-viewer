@@ -67,3 +67,41 @@ export function updateAnnotation(slideId: string, annotation: Annotation): Promi
 export function deleteAnnotation(slideId: string, annotationId: string): Promise<void> {
   return send("DELETE", annotationsUrl(slideId, annotationId));
 }
+
+// --- Neuen Slide hochladen ----------------------------------------------------
+
+// fetch() kann keinen Upload-Fortschritt melden, XMLHttpRequest schon.
+// Für Dateien mit mehreren 100 MB ist eine Fortschrittsanzeige wichtig.
+export function uploadSlide(
+  name: string,
+  files: File[],
+  onProgress: (fraction: number) => void,
+): Promise<void> {
+  const form = new FormData(); // multipart/form-data, wie bei einem HTML-Formular
+  form.append("name", name);
+  for (const file of files) form.append("files", file);
+
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `${API}/slides`);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) resolve();
+      else reject(new Error(errorDetail(request.responseText) ?? `Fehler ${request.status}`));
+    };
+    request.onerror = () => reject(new Error("Backend nicht erreichbar"));
+    request.send(form);
+  });
+}
+
+// FastAPI schickt Fehler als {"detail": "..."}; die Meldung zeigen wir direkt an
+function errorDetail(responseText: string): string | undefined {
+  try {
+    const detail = JSON.parse(responseText).detail;
+    return typeof detail === "string" ? detail : JSON.stringify(detail);
+  } catch {
+    return undefined;
+  }
+}

@@ -11,6 +11,21 @@
       <ul id="slide-list"></ul>
       <p id="slide-info"></p>
 
+      <details id="upload">
+        <summary>Slide hinzufügen</summary>
+        <form id="upload-form">
+          <label>ZIP-Archiv oder .dcm-Dateien
+            <input id="upload-files" type="file" accept=".zip,.dcm" multiple required />
+          </label>
+          <label>Name
+            <input id="upload-name" required maxlength="64" />
+          </label>
+          <button type="submit">Hochladen</button>
+          <progress id="upload-progress" max="1" value="0" hidden></progress>
+          <p id="upload-status"></p>
+        </form>
+      </details>
+
       <h2>Annotationen</h2>
       <div id="tools">
         <button data-tool="move" class="active">Bewegen</button>

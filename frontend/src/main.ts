@@ -1,6 +1,6 @@
 import "./style.css";
 
-import { getSlideInfo, listSlides } from "./api";
+import { getSlideInfo, listSlides, uploadSlide } from "./api";
 import { AnnotationLayer, getLabel, type Tool } from "./annotations";
 import { createViewer, openSlide } from "./viewer";
 
@@ -8,6 +8,11 @@ const listElement = document.querySelector<HTMLUListElement>("#slide-list")!;
 const infoElement = document.querySelector<HTMLParagraphElement>("#slide-info")!;
 const annotationList = document.querySelector<HTMLUListElement>("#annotation-list")!;
 const statusElement = document.querySelector<HTMLParagraphElement>("#status")!;
+const uploadForm = document.querySelector<HTMLFormElement>("#upload-form")!;
+const uploadFiles = document.querySelector<HTMLInputElement>("#upload-files")!;
+const uploadName = document.querySelector<HTMLInputElement>("#upload-name")!;
+const uploadProgress = document.querySelector<HTMLProgressElement>("#upload-progress")!;
+const uploadStatus = document.querySelector<HTMLParagraphElement>("#upload-status")!;
 const toolButtons = document.querySelectorAll<HTMLButtonElement>("#tools button");
 
 const viewer = createViewer(document.querySelector<HTMLElement>("#viewer")!);
@@ -74,23 +79,59 @@ function showError(message: string): void {
   statusElement.textContent = message;
 }
 
+// --- Neuen Slide hochladen ---------------------------------------------------
+
+// Name aus der ersten Datei vorschlagen: "Hamamatsu-2.zip" -> "Hamamatsu-2"
+uploadFiles.addEventListener("change", () => {
+  const first = uploadFiles.files?.[0];
+  if (first && !uploadName.value) {
+    uploadName.value = first.name.replace(/\.(zip|dcm)$/i, "").replace(/[^A-Za-z0-9._-]/g, "-");
+  }
+});
+
+uploadForm.addEventListener("submit", async (event) => {
+  event.preventDefault(); // Formular nicht klassisch abschicken, sondern per JavaScript
+  const name = uploadName.value.trim();
+  const button = uploadForm.querySelector("button")!;
+
+  button.disabled = true;
+  uploadProgress.hidden = false;
+  uploadStatus.textContent = "Wird hochgeladen …";
+  try {
+    await uploadSlide(name, [...(uploadFiles.files ?? [])], (fraction) => {
+      uploadProgress.value = fraction;
+      // Alles übertragen: jetzt speichert das Backend nach S3 und prüft den Slide
+      if (fraction >= 1) uploadStatus.textContent = "Wird gespeichert und geprüft …";
+    });
+    uploadStatus.textContent = `„${name}“ hinzugefügt`;
+    uploadForm.reset();
+    await loadSlides(name); // Liste neu laden und den neuen Slide öffnen
+  } catch (error) {
+    uploadStatus.textContent = `${error instanceof Error ? error.message : error}`;
+  } finally {
+    button.disabled = false;
+    uploadProgress.hidden = true;
+    uploadProgress.value = 0;
+  }
+});
+
 // --- Start ------------------------------------------------------------------
 
-async function init(): Promise<void> {
-  try {
-    const slides = await listSlides();
-    for (const slideId of slides) {
-      const item = document.createElement("li");
-      item.textContent = slideId;
-      item.addEventListener("click", () => showSlide(slideId, item));
-      listElement.append(item);
-    }
-    // Den ersten Slide direkt anzeigen
-    const first = listElement.querySelector("li");
-    if (first) await showSlide(slides[0], first);
-  } catch (error) {
-    infoElement.textContent = `Backend nicht erreichbar: ${error}`;
+// Lädt die Slide-Liste und öffnet den gewünschten (oder den ersten) Slide
+async function loadSlides(selected?: string): Promise<void> {
+  const slides = await listSlides();
+  listElement.replaceChildren();
+  for (const slideId of slides) {
+    const item = document.createElement("li");
+    item.textContent = slideId;
+    item.addEventListener("click", () => showSlide(slideId, item));
+    listElement.append(item);
   }
+  const index = Math.max(0, selected ? slides.indexOf(selected) : 0);
+  const item = listElement.querySelectorAll("li")[index];
+  if (item) await showSlide(slides[index], item);
 }
 
-init();
+loadSlides().catch((error) => {
+  infoElement.textContent = `Backend nicht erreichbar: ${error}`;
+});
