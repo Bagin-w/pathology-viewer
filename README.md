@@ -64,6 +64,10 @@ uvicorn app.main:app --reload
 cd frontend
 npm install
 npm run dev                       # → http://localhost:5173
+
+# Tests (Backend, ohne Docker)
+pip install -r backend/requirements-dev.txt
+cd backend && pytest
 ```
 
 Bedienung: 
@@ -141,7 +145,7 @@ Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse 
 - **Button-Icons** von OpenSeadragon werden von einem CDN geladen; ohne Internet fehlen sie
   (Bedienung per Maus funktioniert trotzdem).
 - **`DICOMDIR`** wird vom Upload-Skript mit hochgeladen und vom Backend ignoriert.
-- Keine Authentifizierung, keine automatisierten Tests.
+- Keine Authentifizierung; Tests nur fürs Backend (Frontend nicht automatisiert getestet)
 
 ## Ausblick
 
@@ -150,4 +154,5 @@ Adresse, dadurch keine CORS-Probleme. In Produktion übernähme das ein Reverse 
 - Originalkacheln durchreichen, wo möglich; Kachel-Cache (z. B. Redis oder CDN)
 - Maßstabsbalken und Flächenmessung (µm² aus `mpp`)
 - Etikett- und Übersichtsbild des Objektträgers anzeigen
-- Tests (pytest für Kachel-Logik und API), komplette Anwendung per `docker compose up`
+- Browser-Tests fürs Frontend (Playwright) 
+- komplette Anwendung per `docker compose up`
