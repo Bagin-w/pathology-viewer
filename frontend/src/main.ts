@@ -2,6 +2,7 @@ import "./style.css";
 
 import { getSlideInfo, listSlides, uploadSlide } from "./api";
 import { AnnotationLayer, getLabel, type Tool } from "./annotations";
+import { ScaleBar } from "./scalebar";
 import { createViewer, openSlide } from "./viewer";
 
 const listElement = document.querySelector<HTMLUListElement>("#slide-list")!;
@@ -17,6 +18,7 @@ const toolButtons = document.querySelectorAll<HTMLButtonElement>("#tools button"
 
 const viewer = createViewer(document.querySelector<HTMLElement>("#viewer")!);
 const annotations = new AnnotationLayer(viewer, renderAnnotations, showError);
+const scaleBar = new ScaleBar(viewer);
 
 async function showSlide(slideId: string, item: HTMLLIElement): Promise<void> {
   // Markierung in der Liste umsetzen
@@ -26,6 +28,7 @@ async function showSlide(slideId: string, item: HTMLLIElement): Promise<void> {
 
   const info = await getSlideInfo(slideId);
   openSlide(viewer, slideId, info);
+  scaleBar.setMpp(info.mpp?.x ?? null); // x und y sind bei allen Test-Slides gleich
   await annotations.open(slideId);
   selectTool("move");
 

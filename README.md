@@ -1,7 +1,7 @@
 # Pathology Viewer
 
 Webbasierter Viewer für DICOM-Whole-Slide-Images (WSI). Die Slides liegen in einem
-S3-kompatiblen Objektspeicher; der Viewer unterstützt Zoom, Pan, Übersichtskarte und
+S3-kompatiblen Objektspeicher; der Viewer unterstützt Zoom, Pan, Übersichtskarte, Maßstabsbalken und
 Annotationen (Rechteck, Polygon, mit Beschriftung).
 
 Testdaten: [OpenSlide DICOM-Testdaten](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
@@ -12,7 +12,7 @@ Testdaten: [OpenSlide DICOM-Testdaten](https://openslide.cs.cmu.edu/download/ope
 Die Anwendung besteht aus drei Teilen, die nacheinander angesprochen werden:
 
 1. **Frontend** (TypeScript, Vite, OpenSeadragon, Annotorious, Port 5173)
-  - zeigt die Slide-Liste und den Viewer mit Zoom, Pan und Übersichtskarte
+  - zeigt die Slide-Liste und den Viewer mit Zoom, Pan, Übersichtskarte und Maßstabsbalken
   - zeichnet Annotationen und schickt Änderungen ans Backend
   - lädt neue Slides (ZIP oder .dcm-Dateien) mit Fortschrittsanzeige hoch
   - alle Anfragen gehen an `/api/...`, der Vite-Dev-Server leitet sie an das Backend weiter
@@ -82,11 +82,15 @@ npm run dev                       # → http://localhost:5173
 # Tests (Backend, ohne Docker)
 pip install -r backend/requirements-dev.txt
 cd backend && pytest
+
+# Tests (Frontend: Rechnung des Maßstabsbalkens)
+cd frontend && npm test
 ```
 
 Bedienung: 
 - Mausrad = Zoom, 
 - Ziehen = Verschieben. 
+- **Maßstabsbalken** unten links: passt sich beim Zoomen an (z. B. 200 µm, 1 mm).
 - **Rechteck**: mit gedrückter Maus aufziehen. 
 - **Polygon**: Punkte anklicken, zum Schließen erneut auf den ersten Punkt.
 - **Bewegen**: Annotation anklicken, um sie zu verschieben oder zu ändern.
@@ -128,6 +132,8 @@ backend/Dockerfile        Backend-Image (Python + uvicorn)
 frontend/src/
   api.ts                  Alle Aufrufe ans Backend, Typen
   viewer.ts               OpenSeadragon-Einrichtung, eigene Kachelquelle
+  scale.ts                Rechnung für den Maßstabsbalken (runde Länge, µm/mm), mit Vitest getestet
+  scalebar.ts             Maßstabsbalken im Viewer
   annotations.ts          Annotorious mit Backend verbinden
   main.ts                 Seitenleiste, Werkzeuge, Upload-Formular, Ablauf
 frontend/nginx.conf       Auslieferung und /api-Weiterleitung im Container
@@ -198,6 +204,14 @@ DICOM-Kennung (`DICM` an Byte 128), `DICOMDIR` wird übersprungen. Die Dateien w
 1-MB-Stücken nach S3 gestreamt. Zum Schluss öffnet wsidicom den Slide testweise; schlägt das
 fehl (z. B. nur ein Etikett-Bild), wird der Ordner wieder gelöscht. Im Frontend wird per
 `XMLHttpRequest` hochgeladen, weil `fetch` keinen Upload-Fortschritt melden kann.
+
+**Maßstabsbalken selbst gebaut.** Grundlage ist `mpp` (Mikrometer pro Pixel) aus `/info`.
+Bei jeder Änderung des Ausschnitts gilt: µm pro Bildschirm-Pixel = `mpp` ÷ aktueller Zoom.
+Daraus wird die größte runde Länge (1, 2, 5 × 10ⁿ µm) gewählt, die in 150 px passt, ab
+1000 µm in mm angezeigt. Das bekannte Plugin `openseadragon-scalebar` wird nicht mehr
+gepflegt; die eigene Lösung ist rund 50 Zeilen. Die Rechnung liegt getrennt in `scale.ts`
+(ohne OpenSeadragon und DOM) und ist so mit Vitest ohne Browser testbar. Fehlt `mpp`, wird
+kein Balken angezeigt statt eines falschen.
 
 **Docker.** Das Frontend-Image wird zweistufig gebaut: Node erzeugt die statischen Dateien,
 ausgeliefert wird nur das Ergebnis mit nginx (kleines Image, kein Node im Betrieb). Im

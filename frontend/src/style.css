@@ -172,3 +172,16 @@ body {
   margin: 0;
   color: #555;
 }
+
+/* --- Maßstabsbalken (unten links im Viewer) --- */
+
+.scale-bar {
+  margin: 0 0 12px 12px;
+  padding: 2px 0;
+  border: 2px solid #222;
+  border-top: none; /* nur Unterkante und Enden: klassische Balkenform */
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
