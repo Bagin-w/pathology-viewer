@@ -19,7 +19,7 @@ Die Anwendung besteht aus drei Teilen, die nacheinander angesprochen werden:
 2. **Backend** (Python, FastAPI, wsidicom, s3fs, Pillow, Port 8000)
   - listet die Slides und liefert deren Metadaten
   - rechnet die DICOM-Bildpyramide in Deep-Zoom-Kacheln (JPEG, 256 × 256 px) um
-  - liest dafür per HTTP Range Requests nur die benötigten Bytes aus S3
+  - liest dafür per HTTP Range Requests nur Teile der Dateien aus S3 (in 4-MB-Blöcken)
   - speichert und lädt Annotationen
   - nimmt neue Slides entgegen, prüft sie und legt sie in S3 ab
 3. **S3-Speicher** (RustFS in Docker, API auf Port 9000, Web-Konsole auf Port 9001)
@@ -141,6 +141,24 @@ und liest nur die Bytes, die für eine Kachel nötig sind (Offset-Tabellen + ein
 Ein Slide kann mehrere GB groß sein, eine Kachel braucht nur wenige KB. Geöffnete Slides
 werden im Backend gecacht (`lru_cache`, max. 8), damit die Metadaten nicht bei jeder Kachel
 neu gelesen werden.
+
+**Blockgröße beim Lesen aus S3: 4 MB (nachgemessen).** s3fs holt bei jedem Lesezugriff
+nicht nur die angefragten Bytes, sondern einen ganzen Block ab dieser Stelle und puffert
+ihn. Der s3fs-Standard sind 50 MB: Damit landen die Test-Slides beim Öffnen praktisch
+komplett im Speicher. Gemessen gegen einen lokalen S3-Testserver (übertragene Daten):
+
+| Blockgröße | JP2K: Öffnen | JP2K: erste Kachel | Leica-4: Öffnen | Leica-4: erste Kachel |
+|---|---|---|---|---|
+| 50 MB (Standard) | 61 MB | 0,2 MB | 97 MB | 16 MB (1 Anfrage) |
+| 4 MB (gewählt) | 12 MB | 0,2 MB | 26 MB | 57 MB (14 Anfragen) |
+| 1 MB | 6 MB | 0,2 MB | 8 MB | 56 MB (52 Anfragen) |
+
+Weitere Kacheln kosten danach jeweils 0 bis wenige MB. Wie gut Range Requests helfen,
+hängt auch von der Datei ab: JP2K-33003-1-v2 hat eine Offset-Tabelle, wsidicom springt direkt
+zur Kachel. Leica-4 hat keine; bei der ersten Kachel einer Stufe muss wsidicom die Datei
+einmal durchlaufen, um die Positionen der Kacheln zu finden. Kleine Blöcke bedeuten wenig
+Daten, aber viele Anfragen (bei echtem S3 je ~20–50 ms); 4 MB ist der Kompromiss.
+Einstellbar über `S3_BLOCK_SIZE_MB`.
 
 **RustFS statt MinIO.** Die Docker-Images der MinIO Community Edition werden nicht mehr
 öffentlich bereitgestellt. Das Backend spricht ausschließlich S3 (`boto3`/`s3fs` mit

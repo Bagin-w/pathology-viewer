@@ -85,7 +85,9 @@ def _store_file(name: str, filename: str, file: BinaryIO) -> int:
         return 0
     if not basename.lower().endswith(".dcm"):
         basename += ".dcm"  # das Backend öffnet nur *.dcm
-    with fs.open(f"{config.S3_BUCKET}/{name}/{basename}", "wb") as out:
+    # Beim Schreiben braucht s3fs Blöcke von mind. 5 MB (S3-Multipart-Upload),
+    # daher hier nicht die kleine Lese-Blockgröße aus config.S3_BLOCK_SIZE.
+    with fs.open(f"{config.S3_BUCKET}/{name}/{basename}", "wb", block_size=8 * 1024 * 1024) as out:
         out.write(head)
         shutil.copyfileobj(file, out, length=1024 * 1024)  # in 1-MB-Stücken streamen
     return 1

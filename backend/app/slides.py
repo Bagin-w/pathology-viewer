@@ -10,11 +10,13 @@ from wsidicom import WsiDicom
 from . import config
 
 # Ein S3-Dateisystem für alle Zugriffe. s3fs liest Dateien lazy:
-# Beim Lesen werden nur die angefragten Byte-Bereiche geholt (HTTP Range Requests).
+# Beim Lesen werden nur Byte-Bereiche geholt (HTTP Range Requests), jeweils ein Block
+# von S3_BLOCK_SIZE ab der gelesenen Stelle. Dieselben Optionen bekommt auch wsidicom.
 _S3_OPTIONS = {
     "key": config.S3_ACCESS_KEY,
     "secret": config.S3_SECRET_KEY,
     "client_kwargs": {"endpoint_url": config.S3_ENDPOINT},
+    "default_block_size": config.S3_BLOCK_SIZE,
 }
 fs = s3fs.S3FileSystem(**_S3_OPTIONS)
 
