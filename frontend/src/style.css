@@ -91,6 +91,7 @@ body {
 
 #annotation-list li {
   display: flex;
+  flex-wrap: wrap; /* Fläche rutscht in eine eigene Zeile */
   gap: 4px;
   padding: 4px;
   border-radius: 6px;
@@ -106,6 +107,12 @@ body {
   padding: 4px 6px;
   border: 1px solid #ccc;
   border-radius: 4px;
+}
+
+#annotation-list .area {
+  flex-basis: 100%;
+  padding-left: 7px;
+  color: #666;
 }
 
 #annotation-list button {

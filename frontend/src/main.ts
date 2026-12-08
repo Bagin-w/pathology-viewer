@@ -1,7 +1,8 @@
 import "./style.css";
 
-import { getSlideInfo, listSlides, uploadSlide } from "./api";
+import { getSlideInfo, listSlides, uploadSlide, type SlideInfo } from "./api";
 import { AnnotationLayer, getLabel, type Tool } from "./annotations";
+import { areaUm2, formatArea } from "./geometry";
 import { ScaleBar } from "./scalebar";
 import { createViewer, openSlide } from "./viewer";
 
@@ -19,6 +20,7 @@ const toolButtons = document.querySelectorAll<HTMLButtonElement>("#tools button"
 const viewer = createViewer(document.querySelector<HTMLElement>("#viewer")!);
 const annotations = new AnnotationLayer(viewer, renderAnnotations, showError);
 const scaleBar = new ScaleBar(viewer);
+let slideMpp: SlideInfo["mpp"] = null; // Pixelgröße des geöffneten Slides, für die Flächen
 
 async function showSlide(slideId: string, item: HTMLLIElement): Promise<void> {
   // Markierung in der Liste umsetzen
@@ -27,6 +29,7 @@ async function showSlide(slideId: string, item: HTMLLIElement): Promise<void> {
   statusElement.textContent = "";
 
   const info = await getSlideInfo(slideId);
+  slideMpp = info.mpp;
   openSlide(viewer, slideId, info);
   scaleBar.setMpp(info.mpp?.x ?? null); // x und y sind bei allen Test-Slides gleich
   await annotations.open(slideId);
@@ -65,6 +68,15 @@ function renderAnnotations(): void {
       const remove = button("✕", "Löschen", () => annotations.remove(annotation.id));
 
       item.append(label, zoom, remove);
+
+      // Fläche unter der Zeile; wird bei jeder Änderung der Form neu berechnet
+      const area = slideMpp && areaUm2(annotation, slideMpp);
+      if (area !== null) {
+        const areaElement = document.createElement("small");
+        areaElement.className = "area";
+        areaElement.textContent = `Fläche: ${formatArea(area)}`;
+        item.append(areaElement);
+      }
       return item;
     }),
   );

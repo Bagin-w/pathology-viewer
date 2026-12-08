@@ -2,7 +2,7 @@
 
 Webbasierter Viewer für DICOM-Whole-Slide-Images (WSI). Die Slides liegen in einem
 S3-kompatiblen Objektspeicher; der Viewer unterstützt Zoom, Pan, Übersichtskarte, Maßstabsbalken und
-Annotationen (Rechteck, Polygon, mit Beschriftung).
+Annotationen (Rechteck, Polygon, mit Beschriftung und Flächenangabe).
 
 Testdaten: [OpenSlide DICOM-Testdaten](https://openslide.cs.cmu.edu/download/openslide-testdata/DICOM/)
 (`Leica-4`, JPEG, sparse gekachelt; `JP2K-33003-1-v2`, JPEG 2000).
@@ -83,7 +83,7 @@ npm run dev                       # → http://localhost:5173
 pip install -r backend/requirements-dev.txt
 cd backend && pytest
 
-# Tests (Frontend: Rechnung des Maßstabsbalkens)
+# Tests (Frontend: Maßstabsbalken und Flächen)
 cd frontend && npm test
 ```
 
@@ -95,6 +95,7 @@ Bedienung:
 - **Polygon**: Punkte anklicken, zum Schließen erneut auf den ersten Punkt.
 - **Bewegen**: Annotation anklicken, um sie zu verschieben oder zu ändern.
 - [Beschriftung in der Seitenleiste eintippen und mit Enter bestätigen.]
+- Unter jeder Annotation steht ihre **Fläche** (µm², ab 1 mm² in mm²).
 - **Slide hinzufügen**: in der Seitenleiste ZIP-Archiv oder .dcm-Dateien wählen, Namen prüfen, „Hochladen“.
 
 ### Weitere Slides hinzufügen
@@ -134,6 +135,7 @@ frontend/src/
   viewer.ts               OpenSeadragon-Einrichtung, eigene Kachelquelle
   scale.ts                Rechnung für den Maßstabsbalken (runde Länge, µm/mm), mit Vitest getestet
   scalebar.ts             Maßstabsbalken im Viewer
+  geometry.ts             Fläche von Rechteck/Polygon (Shoelace-Formel), mit Vitest getestet
   annotations.ts          Annotorious mit Backend verbinden
   main.ts                 Seitenleiste, Werkzeuge, Upload-Formular, Ablauf
 frontend/nginx.conf       Auslieferung und /api-Weiterleitung im Container
@@ -212,6 +214,12 @@ Daraus wird die größte runde Länge (1, 2, 5 × 10ⁿ µm) gewählt, die in 15
 gepflegt; die eigene Lösung ist rund 50 Zeilen. Die Rechnung liegt getrennt in `scale.ts`
 (ohne OpenSeadragon und DOM) und ist so mit Vitest ohne Browser testbar. Fehlt `mpp`, wird
 kein Balken angezeigt statt eines falschen.
+
+**Fläche wird berechnet, nicht gespeichert.** Die Formen liegen in Bild-Pixeln der vollen
+Auflösung vor: Rechteck = Breite × Höhe, Polygon über die Gaußsche Trapezformel
+(Shoelace-Formel) aus den Eckpunkten, dann × `mpp.x` × `mpp.y` für µm². Weil die Fläche
+bei jeder Anzeige aus der Form berechnet wird, kann sie nach dem Verschieben oder Ändern
+nie veralten, und das Backend bleibt unverändert.
 
 **Docker.** Das Frontend-Image wird zweistufig gebaut: Node erzeugt die statischen Dateien,
 ausgeliefert wird nur das Ergebnis mit nginx (kleines Image, kein Node im Betrieb). Im
